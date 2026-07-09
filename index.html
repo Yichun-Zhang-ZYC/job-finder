@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Daily Job Finder</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --card: #171a21;
+    --border: #2a2e38;
+    --text: #e8e9ec;
+    --muted: #9aa0ab;
+    --accent: #5b8cff;
+    --accent2: #33c17f;
+    --danger: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 28px; }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 20px; margin-bottom: 16px; }
+  .field { flex: 1 1 220px; min-width: 200px; }
+  label.field-label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  select, input[type="file"] {
+    width: 100%;
+    background: #0d0f14;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 9px 10px;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+  .radio-group, .chk-group { display: flex; flex-wrap: wrap; gap: 10px; }
+  .radio-group label, .chk-group label {
+    display: flex; align-items: center; gap: 6px;
+    background: #0d0f14; border: 1px solid var(--border);
+    padding: 7px 12px; border-radius: 20px; font-size: 13px; cursor: pointer;
+  }
+  .radio-group input, .chk-group input { accent-color: var(--accent); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  button#searchBtn {
+    background: var(--accent);
+    color: white; border: none; padding: 12px 22px;
+    border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  button#searchBtn:disabled { opacity: 0.6; cursor: default; }
+  button.secondary {
+    background: transparent; color: var(--text); border: 1px solid var(--border);
+    padding: 8px 14px; border-radius: 8px; font-size: 13px; cursor: pointer;
+  }
+  #status { font-size: 13px; color: var(--muted); margin: 10px 0; min-height: 18px; }
+  #resultsHeader { display: flex; justify-content: space-between; align-items: center; margin: 24px 0 10px; }
+  #resultsCount { font-size: 15px; font-weight: 600; }
+  .job-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 16px; margin-bottom: 12px;
+  }
+  .job-line { margin: 2px 0; font-size: 14px; }
+  .job-title { font-size: 15px; font-weight: 600; }
+  .job-meta { color: var(--muted); font-size: 13px; }
+  .job-url { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: var(--accent); word-break: break-all; user-select: all; margin-top: 6px; }
+  .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 10px; margin-right: 6px; }
+  .tag-sponsor { background: rgba(51,193,127,0.15); color: var(--accent2); }
+  .tag-nosponsor { background: rgba(255,107,107,0.15); color: var(--danger); }
+  .divider-note { color: var(--muted); font-size: 12px; }
+  footer { margin-top: 40px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 16px; }
+  #resumeStatus { font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Daily Job Finder</h1>
+  <div class="sub">从公开维护的 GitHub 岗位列表实时拉取数据，纯静态页面，不上传任何数据到服务器。每次点击「搜索」都会现场从数据源拉取最新内容。</div>
+
+  <div class="panel">
+    <div class="row">
+      <div class="field">
+        <label class="field-label">类型 Track</label>
+        <div class="radio-group">
+          <label><input type="radio" name="track" value="intern" checked> Internship</label>
+          <label><input type="radio" name="track" value="newgrad"> New Grad</label>
+        </div>
+      </div>
+
+      <div class="field" id="termField">
+        <label class="field-label">Internship Term（仅 Internship 时生效）</label>
+        <select id="termSelect">
+          <option value="ANY">不限</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label class="field-label">毕业时间 Graduation</label>
+        <select id="gradYear">
+          <option value="2025">2025 及以前</option>
+          <option value="2026" selected>2026</option>
+          <option value="2027">2027</option>
+          <option value="2028">2028</option>
+        </select>
+        <div class="hint">New Grad 数据源没有严格的毕业年份字段，这里主要用于职位标题里的年份关键词辅助匹配，不做硬性过滤。</div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label class="field-label">感兴趣的方向 Category（可多选）</label>
+        <div class="chk-group" id="categoryGroup">
+          <label><input type="checkbox" value="sde" checked> Software Engineering</label>
+          <label><input type="checkbox" value="ds" checked> Data Science / AI / ML</label>
+          <label><input type="checkbox" value="quant"> Quantitative Finance</label>
+          <label><input type="checkbox" value="product"> Product</label>
+          <label><input type="checkbox" value="hardware"> Hardware</label>
+          <label><input type="checkbox" value="other"> Other</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label class="field-label">学历 Degree（仅 Internship 数据有此字段）</label>
+        <div class="chk-group" id="degreeGroup">
+          <label><input type="checkbox" value="Bachelor's"> Bachelor's</label>
+          <label><input type="checkbox" value="Master's" checked> Master's</label>
+          <label><input type="checkbox" value="PhD"> PhD</label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label">时间范围 Posted within</label>
+        <select id="rangeSelect">
+          <option value="24">过去 24 小时（默认）</option>
+          <option value="72">过去 3 天</option>
+          <option value="168">过去 7 天</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label class="field-label">Visa</label>
+        <div class="chk-group">
+          <label><input type="checkbox" id="sponsorOnly" checked> 只看愿意 sponsor visa 的岗位</label>
+        </div>
+        <div class="hint">基于数据源里的 sponsorship 标注做的粗略过滤，标注为「Other／未注明」的会保留，不保证 100% 准确，建议打开链接前自己再确认一遍。</div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field" style="flex: 1 1 100%;">
+        <label class="field-label">上传简历（可选，.pdf 或 .txt）</label>
+        <input type="file" id="resumeFile" accept=".pdf,.txt">
+        <div id="resumeStatus"></div>
+        <div class="hint">只在你的浏览器里本地解析文本，用来自动勾选上面最匹配的 Category，不会上传到任何地方；解析失败也不影响搜索。</div>
+      </div>
+    </div>
+
+    <button id="searchBtn">搜索 / Search</button>
+    <div id="status"></div>
+  </div>
+
+  <div id="resultsHeader" style="display:none;">
+    <div id="resultsCount"></div>
+    <button class="secondary" id="copyAllBtn">复制全部结果</button>
+  </div>
+
+  <div id="results"></div>
+
+  <footer>
+    数据来源（每天由社区脚本自动更新的公开 GitHub 仓库）：<br>
+    · vanshb03/Summer2027-Internships (dev)<br>
+    · SimplifyJobs/Summer2026-Internships (dev)<br>
+    · vanshb03/New-Grad-2027 (dev)<br>
+    · SimplifyJobs/New-Grad-Positions (dev)<br>
+    这是纯前端工具，源码可以直接放进任意 GitHub Pages 仓库使用。数据源仓库如果改名/失效，把上面 SOURCES 配置里的地址换掉就行。
+  </footer>
+
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// CONFIG — edit this if a source repo gets renamed/archived next cycle.
+// Each source points at a listings.json that these community repos publish
+// at .github/scripts/listings.json on their `dev` branch.
+// ---------------------------------------------------------------------------
+const SOURCES = [
+  { type: "intern",  owner: "vanshb03",    repo: "Summer2027-Internships", branch: "dev" },
+  { type: "intern",  owner: "SimplifyJobs", repo: "Summer2026-Internships", branch: "dev" },
+  { type: "newgrad", owner: "vanshb03",    repo: "New-Grad-2027",          branch: "dev" },
+  { type: "newgrad", owner: "SimplifyJobs", repo: "New-Grad-Positions",     branch: "dev" },
+];
+const LISTINGS_PATH = ".github/scripts/listings.json";
+
+function rawUrl(s) {
+  return `https://raw.githubusercontent.com/${s.owner}/${s.repo}/${s.branch}/${LISTINGS_PATH}`;
+}
+function jsdelivrUrl(s) {
+  return `https://cdn.jsdelivr.net/gh/${s.owner}/${s.repo}@${s.branch}/${LISTINGS_PATH}`;
+}
+
+const CATEGORY_MAP = {
+  sde:      { labels: ["Software Engineering", "Software"], kw: ["software", "backend", "frontend", "full stack", "full-stack", "platform", "devops", "cloud", "infrastructure", "site reliability", "sre"] },
+  ds:       { labels: ["Data Science, AI & Machine Learning", "AI/ML/Data"], kw: ["data scien", "machine learning", " ml ", "artificial intelligence", " ai ", "deep learning", "nlp", "computer vision", "mlops", "data analy", "data engineer"] },
+  quant:    { labels: ["Quantitative Finance"], kw: ["quant", "trading", "risk analy", "portfolio"] },
+  product:  { labels: ["Product"], kw: ["product manager", "product management", "pm intern"] },
+  hardware: { labels: ["Hardware", "Hardware Engineering"], kw: ["hardware", "embedded", "firmware", "fpga", "circuit"] },
+  other:    { labels: ["Other"], kw: [] },
+};
+
+const RESUME_KEYWORDS = {
+  sde: ["software engineer","backend","frontend","full stack","python","java","javascript","devops","docker","kubernetes","aws","gcp","azure","microservice","ci/cd","platform engineering","cloud"],
+  ds: ["machine learning","data science","nlp","deep learning","pytorch","tensorflow","computer vision","neural network","llm","mlops","pyspark","feature engineering","eda"],
+  quant: ["quant","quantitative","trading","derivatives","portfolio","risk model","financial modeling"],
+  product: ["product manager","product management","roadmap","user research"],
+  hardware: ["embedded","fpga","circuit design","firmware","hardware"],
+};
+
+let lastResults = [];
+
+// ---------------------------------------------------------------------------
+// UI setup
+// ---------------------------------------------------------------------------
+const trackRadios = document.querySelectorAll('input[name="track"]');
+const termField = document.getElementById("termField");
+const termSelect = document.getElementById("termSelect");
+const degreeGroup = document.getElementById("degreeGroup");
+
+function currentTrack() {
+  return document.querySelector('input[name="track"]:checked').value;
+}
+function syncTrackUI() {
+  const t = currentTrack();
+  const isIntern = t === "intern";
+  termField.style.opacity = isIntern ? "1" : "0.4";
+  termSelect.disabled = !isIntern;
+  degreeGroup.style.opacity = isIntern ? "1" : "0.4";
+  degreeGroup.querySelectorAll("input").forEach(i => i.disabled = !isIntern);
+}
+trackRadios.forEach(r => r.addEventListener("change", syncTrackUI));
+syncTrackUI();
+
+// Populate term dropdown with common values; harmless if a value never appears in data.
+["Summer 2026","Fall 2026","Winter 2027","Spring 2027","Summer 2027","Fall 2027"].forEach(t => {
+  const o = document.createElement("option");
+  o.value = t; o.textContent = t;
+  termSelect.appendChild(o);
+});
+
+// ---------------------------------------------------------------------------
+// Resume parsing (best-effort, non-blocking)
+// ---------------------------------------------------------------------------
+document.getElementById("resumeFile").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  const statusEl = document.getElementById("resumeStatus");
+  if (!file) return;
+  statusEl.textContent = "解析中…";
+  try {
+    let text = "";
+    if (file.type === "text/plain" || file.name.endsWith(".txt")) {
+      text = await file.text();
+    } else if (file.name.endsWith(".pdf")) {
+      text = await extractPdfText(file);
+    } else {
+      statusEl.textContent = "暂不支持这个格式的文本解析，可以直接搜索，不影响使用。";
+      return;
+    }
+    const lower = text.toLowerCase();
+    const matched = [];
+    Object.entries(RESUME_KEYWORDS).forEach(([cat, kws]) => {
+      if (kws.some(k => lower.includes(k))) matched.push(cat);
+    });
+    if (matched.length) {
+      document.querySelectorAll("#categoryGroup input").forEach(cb => {
+        cb.checked = matched.includes(cb.value);
+      });
+      statusEl.textContent = `已从简历里识别到关键词，自动勾选了：${matched.join(", ")}（你可以再手动调整）`;
+    } else {
+      statusEl.textContent = "简历文本已读取，但没识别到明显的方向关键词，Category 请手动勾选。";
+    }
+  } catch (err) {
+    statusEl.textContent = "简历解析失败（不影响搜索，直接点搜索按钮就行）：" + err.message;
+  }
+});
+
+async function extractPdfText(file) {
+  const pdfjsLib = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist/build/pdf.min.mjs");
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist/build/pdf.worker.min.mjs";
+  const buf = await file.arrayBuffer();
+  const doc = await pdfjsLib.getDocument({ data: buf }).promise;
+  let text = "";
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i);
+    const content = await page.getTextContent();
+    text += content.items.map(it => it.str).join(" ") + "\n";
+  }
+  return text;
+}
+
+// ---------------------------------------------------------------------------
+// Fetching + filtering
+// ---------------------------------------------------------------------------
+async function fetchSource(s) {
+  const urls = [rawUrl(s), jsdelivrUrl(s)];
+  let lastErr;
+  for (const u of urls) {
+    try {
+      const res = await fetch(u, { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      return data.map(d => ({ ...d, __sourceType: s.type, __sourceRepo: `${s.owner}/${s.repo}` }));
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw new Error(`${s.owner}/${s.repo} 拉取失败: ${lastErr && lastErr.message}`);
+}
+
+function categoryMatches(job, selectedCats) {
+  if (selectedCats.length === 0) return true;
+  const cat = job.category || "";
+  const title = (job.title || "").toLowerCase();
+  return selectedCats.some(key => {
+    const def = CATEGORY_MAP[key];
+    if (def.labels.includes(cat)) return true;
+    if (!job.category && def.kw.some(k => title.includes(k))) return true;
+    return false;
+  });
+}
+
+function sponsorshipOk(job, requireSponsor) {
+  if (!requireSponsor) return true;
+  const s = (job.sponsorship || "").toLowerCase();
+  if (s.includes("does not offer") || s.includes("citizenship")) return false;
+  return true;
+}
+
+function degreeOk(job, selectedDegrees, isIntern) {
+  if (!isIntern) return true; // new grad data has no degrees field
+  if (selectedDegrees.length === 0) return true;
+  const degs = job.degrees || [];
+  if (degs.length === 0) return true; // unspecified = don't exclude
+  return degs.some(d => selectedDegrees.includes(d));
+}
+
+function termOk(job, term, isIntern) {
+  if (!isIntern || term === "ANY") return true;
+  const terms = job.terms || [];
+  if (terms.length === 0) return true;
+  return terms.includes(term);
+}
+
+function fmtAge(unixSeconds) {
+  const diffMs = Date.now() - unixSeconds * 1000;
+  const h = diffMs / 3600000;
+  if (h < 1) return Math.round(h * 60) + " 分钟前";
+  if (h < 48) return Math.round(h) + " 小时前";
+  return Math.round(h / 24) + " 天前";
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+async function runSearch() {
+  const btn = document.getElementById("searchBtn");
+  const statusEl = document.getElementById("status");
+  const track = currentTrack();
+  const isIntern = track === "intern";
+  const term = termSelect.value;
+  const selectedCats = Array.from(document.querySelectorAll("#categoryGroup input:checked")).map(i => i.value);
+  const selectedDegrees = Array.from(document.querySelectorAll("#degreeGroup input:checked")).map(i => i.value);
+  const requireSponsor = document.getElementById("sponsorOnly").checked;
+  const rangeHours = parseInt(document.getElementById("rangeSelect").value, 10);
+  const gradYear = document.getElementById("gradYear").value;
+
+  btn.disabled = true;
+  document.getElementById("resultsHeader").style.display = "none";
+  document.getElementById("results").innerHTML = "";
+  statusEl.textContent = "正在从数据源拉取最新数据…";
+
+  const sources = SOURCES.filter(s => s.type === (isIntern ? "intern" : "newgrad"));
+  const settled = await Promise.allSettled(sources.map(fetchSource));
+
+  let all = [];
+  const errors = [];
+  settled.forEach((r, idx) => {
+    if (r.status === "fulfilled") {
+      all = all.concat(r.value);
+    } else {
+      const s = sources[idx];
+      errors.push(`${s.owner}/${s.repo}: ${r.reason.message}`);
+    }
+  });
+
+  // De-dupe across mirrored source repos by URL first (same job can appear
+  // in multiple community repos with different internal ids), fall back to id.
+  const seen = new Set();
+  all = all.filter(j => {
+    const key = j.url || j.id;
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  const nowSec = Date.now() / 1000;
+  const cutoff = nowSec - rangeHours * 3600;
+
+  let filtered = all.filter(j => {
+    if (j.active === false) return false;
+    if (j.is_visible === false) return false;
+    if (!j.date_posted || j.date_posted < cutoff) return false;
+    if (!categoryMatches(j, selectedCats)) return false;
+    if (!sponsorshipOk(j, requireSponsor)) return false;
+    if (!degreeOk(j, selectedDegrees, isIntern)) return false;
+    if (!termOk(j, term, isIntern)) return false;
+    return true;
+  });
+
+  filtered.sort((a, b) => b.date_posted - a.date_posted);
+  lastResults = filtered;
+
+  statusEl.textContent = errors.length
+    ? `完成，但以下数据源拉取失败（不影响其它来源的结果）：${errors.join(" | ")}`
+    : `完成，共查询了 ${sources.length} 个数据源。`;
+
+  renderResults(filtered, gradYear, isIntern);
+  btn.disabled = false;
+}
+
+function renderResults(list, gradYear, isIntern) {
+  const container = document.getElementById("results");
+  const header = document.getElementById("resultsHeader");
+  const countEl = document.getElementById("resultsCount");
+
+  if (list.length === 0) {
+    header.style.display = "flex";
+    countEl.textContent = "没有找到符合条件的岗位 — 可以试试把「时间范围」放宽到 3 天/7 天。";
+    container.innerHTML = "";
+    return;
+  }
+
+  header.style.display = "flex";
+  countEl.textContent = `找到 ${list.length} 条岗位`;
+
+  container.innerHTML = list.map(j => {
+    const loc = (j.locations || []).join(" / ") || "地点未注明";
+    const sponsorTag = j.sponsorship
+      ? (/does not offer|citizenship/i.test(j.sponsorship)
+          ? `<span class="tag tag-nosponsor">${escapeHtml(j.sponsorship)}</span>`
+          : `<span class="tag tag-sponsor">${escapeHtml(j.sponsorship)}</span>`)
+      : "";
+    return `
+      <div class="job-card">
+        <div class="job-line job-title">${escapeHtml(j.company_name || "Unknown Company")} — ${escapeHtml(j.title || "")}</div>
+        <div class="job-line job-meta">${escapeHtml(loc)} · ${fmtAge(j.date_posted)} · ${escapeHtml(j.__sourceRepo)}</div>
+        <div class="job-line">${sponsorTag}</div>
+        <div class="job-url">${escapeHtml(j.url || "")}</div>
+      </div>`;
+  }).join("");
+}
+
+document.getElementById("searchBtn").addEventListener("click", runSearch);
+
+document.getElementById("copyAllBtn").addEventListener("click", async () => {
+  const text = lastResults.map(j => {
+    const loc = (j.locations || []).join(" / ") || "地点未注明";
+    return [
+      `${j.company_name || "Unknown Company"} — ${j.title || ""}`,
+      `${loc} · ${fmtAge(j.date_posted)}${j.sponsorship ? " · " + j.sponsorship : ""}`,
+      `${j.url || ""}`
+    ].join("\n");
+  }).join("\n\n----------------------------------------\n\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    const btn = document.getElementById("copyAllBtn");
+    const old = btn.textContent;
+    btn.textContent = "已复制 ✓";
+    setTimeout(() => { btn.textContent = old; }, 1500);
+  } catch (err) {
+    alert("复制失败，请手动选中结果文字复制。");
+  }
+});
+</script>
+</body>
+</html>
